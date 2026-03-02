@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cốc Cốc Music Pro - Ultimate Visualizer</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        body { background: #020617; color: #f8fafc; font-family: 'Segoe UI', sans-serif; overflow: hidden; height: 100vh; display: flex; align-items: center; justify-content: center; position: relative; }
+        
+        /* Hiệu ứng sao trời */
+        .stars-container { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; }
+        .star { position: absolute; background: white; border-radius: 50%; opacity: 0; animation: twinkle var(--duration) infinite; }
+        @keyframes twinkle { 0%, 100% { opacity: 0; } 50% { opacity: 0.7; } }
+
+        /* Viền dòng chảy chậm 15s */
+        .flow-card {
+            position: relative; background: #0f172a; border-radius: 40px; padding: 3px; z-index: 10; overflow: hidden;
+            width: 1100px; height: 620px; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.7);
+        }
+        .flow-card::before {
+            content: ""; position: absolute; z-index: -1; left: -50%; top: -50%; width: 200%; height: 200%;
+            background-image: conic-gradient(transparent, #22c55e, #3b82f6, #a855f7, transparent 70%);
+            animation: rotate 15s linear infinite;
+        }
+        
+        .inner-content { 
+            background: #0f172a; border-radius: 37px; padding: 2rem; 
+            display: grid; grid-template-columns: 320px 1fr; gap: 2.5rem; height: 100%;
+        }
+
+        /* Đĩa nhạc xoay */
+        #disc-container {
+            width: 240px; height: 240px; border-radius: 50%; border: 8px solid rgba(255,255,255,0.05);
+            display: flex; align-items: center; justify-content: center; position: relative; transition: background 1s ease;
+            box-shadow: 0 0 30px rgba(0,0,0,0.5);
+        }
+        #disc-container::after { content: ""; position: absolute; width: 35px; height: 35px; background: #0f172a; border-radius: 50%; border: 3px solid rgba(255,255,255,0.1); }
+        
+        .rotating { animation: spin 15s linear infinite; }
+        .paused { animation-play-state: paused; }
+        @keyframes rotate { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+        @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+
+        /* Sóng nhạc */
+        #visualizer { width: 100%; height: 80px; border-radius: 15px; background: rgba(255,255,255,0.02); }
+
+        /* Custom scrollbar cho danh sách nhạc */
+        .custom-scroll::-webkit-scrollbar { width: 4px; }
+        .custom-scroll::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 10px; }
+        input[type="range"] { accent-color: #22c55e; cursor: pointer; }
+    </style>
+</head>
+<body>
+
+<div class="stars-container" id="stars"></div>
+
+<div class="flow-card">
+    <div class="inner-content">
+        <div class="flex flex-col border-r border-slate-800/50 pr-6 overflow-hidden">
+            <div id="disc-container" class="rotating paused mx-auto mb-8"></div>
+            
+            <div class="flex-1 flex flex-col overflow-hidden">
+                <div class="flex justify-between items-center mb-3">
+                    <span class="text-[10px] font-bold text-slate-500 tracking-widest uppercase">Danh sách phát</span>
+                    <button onclick="addPlaylist()" class="text-blue-500 hover:text-white"><i class="fas fa-plus-circle text-lg"></i></button>
+                </div>
+                <div id="playlist-tabs" class="flex-1 overflow-y-auto custom-scroll space-y-2 pr-2"></div>
+            </div>
+        </div>
+
+        <div class="flex flex-col h-full overflow-hidden">
+            <div class="mb-4">
+                <h2 id="current-title" class="text-2xl font-black truncate text-white mb-2">Sẵn sàng quẩy nhạc</h2>
+                <canvas id="visualizer"></canvas>
+            </div>
+
+            <div class="bg-slate-900/60 border border-white/5 p-5 rounded-3xl mb-6 shadow-2xl">
+                <input type="range" id="progress" value="0" class="w-full h-1.5 mb-5 bg-slate-800 rounded-lg appearance-none">
+                
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center gap-6">
+                        <button onclick="prevTrack()" class="text-xl text-slate-400 hover:text-white"><i class="fas fa-step-backward"></i></button>
+                        <button onclick="togglePlay()" id="play-btn" class="w-14 h-14 bg-white text-black rounded-full flex items-center justify-center text-xl hover:scale-110 transition shadow-white/10 shadow-lg">
+                            <i class="fas fa-play ml-1"></i>
+                        </button>
+                        <button onclick="nextTrack()" class="text-xl text-slate-400 hover:text-white"><i class="fas fa-step-forward"></i></button>
+                        <button onclick="toggleShuffle()" id="shuffle-btn" class="ml-2 text-slate-600"><i class="fas fa-random"></i></button>
+                    </div>
+
+                    <div class="flex items-center gap-3 bg-slate-800 p-2 px-4 rounded-2xl border border-white/5">
+                        <i id="vol-icon" class="fas fa-volume-up text-slate-400 text-sm"></i>
+                        <input type="range" id="volume" min="0" max="1" step="0.01" value="0.8" class="w-24 h-1">
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex-1 flex flex-col overflow-hidden">
+                <div class="flex justify-between items-center mb-2 px-1">
+                    <span id="song-count" class="text-[10px] font-bold text-slate-500 uppercase">0 Bài hát</span>
+                    <label class="bg-green-600 hover:bg-green-500 text-white text-[10px] font-bold px-4 py-1.5 rounded-full cursor-pointer transition">
+                        + THÊM FILE MP3
+                        <input type="file" id="file-input" multiple accept="audio/*" class="hidden">
+                    </label>
+                </div>
+                <div id="song-list" class="flex-1 overflow-y-auto custom-scroll space-y-1 pr-1"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<audio id="audio-player" crossorigin="anonymous"></audio>
+
+<script>
+    let data = JSON.parse(localStorage.getItem('my_music_app')) || { "Mặc định": [] };
+    let currentPlaylist = Object.keys(data)[0];
+    let currentIndex = 0;
+    let isPlaying = false;
+    let isShuffle = false;
+
+    // Visualizer Setup
+    let audioCtx, analyser, source, canvas, ctx;
+    let visualizerInitialized = false;
+
+    const audio = document.getElementById('audio-player');
+    const playBtn = document.getElementById('play-btn');
+    const disc = document.getElementById('disc-container');
+
+    // 1. Khởi tạo sao
+    const stars = document.getElementById('stars');
+    for(let i=0; i<80; i++) {
+        let s = document.createElement('div');
+        s.className = 'star';
+        s.style.cssText = `left:${Math.random()*100}%; top:${Math.random()*100}%; width:${Math.random()*2+1}px; height:${Math.random()*2+1}px; --duration:${2+Math.random()*3}s`;
+        stars.appendChild(s);
+    }
+
+    // 2. Visualizer (Sóng nhạc thon mảnh)
+    function initVisualizer() {
+        if (visualizerInitialized) return;
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        analyser = audioCtx.createAnalyser();
+        source = audioCtx.createMediaElementSource(audio);
+        source.connect(analyser);
+        analyser.connect(audioCtx.destination);
+        analyser.fftSize = 256; // Càng cao càng nhiều cột (128, 256, 512)
+
+        canvas = document.getElementById('visualizer');
+        canvas.width = canvas.offsetWidth;
+        canvas.height = canvas.offsetHeight;
+        ctx = canvas.getContext('2d');
+        visualizerInitialized = true;
+        drawVisualizer();
+    }
+
+    function drawVisualizer() {
+        requestAnimationFrame(drawVisualizer);
+        const bufferLength = analyser.frequencyBinCount;
+        const dataArray = new Uint8Array(bufferLength);
+        analyser.getByteFrequencyData(dataArray);
+
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        const barWidth = (canvas.width / bufferLength) * 2;
+        let x = 0;
+
+        for (let i = 0; i < bufferLength; i++) {
+            const barHeight = (dataArray[i] / 255) * canvas.height;
+            const grad = ctx.createLinearGradient(0, canvas.height, 0, 0);
+            grad.addColorStop(0, '#22c55e');
+            grad.addColorStop(1, '#3b82f6');
+            
+            ctx.fillStyle = grad;
+            // Vẽ cột thon với khoảng cách 1px
+            ctx.fillRect(x, canvas.height - barHeight, barWidth - 1, barHeight);
+            x += barWidth;
+        }
+    }
+
+    // 3. Quản lý Playlist
+    function renderAll() {
+        document.getElementById('playlist-tabs').innerHTML = Object.keys(data).map(name => `
+            <div onclick="switchPlaylist('${name}')" class="p-3 rounded-xl cursor-pointer transition flex justify-between items-center ${name === currentPlaylist ? 'bg-blue-600 text-white shadow-lg' : 'hover:bg-white/5 text-slate-400'}">
+                <span class="text-sm font-bold truncate"><i class="fas fa-folder mr-3"></i>${name}</span>
+                ${name !== 'Mặc định' ? `<i onclick="event.stopPropagation(); deletePlaylist('${name}')" class="fas fa-times opacity-30 hover:opacity-100 text-xs"></i>` : ''}
+            </div>
+        `).join('');
+
+        const songs = data[currentPlaylist];
+        document.getElementById('song-count').innerText = `${songs.length} BÀI HÁT`;
+        document.getElementById('song-list').innerHTML = songs.map((s, i) => `
+            <div onclick="playTrack(${i})" class="flex justify-between items-center p-4 rounded-2xl cursor-pointer ${i === currentIndex ? 'bg-green-500/10 text-green-400' : 'hover:bg-white/5 text-slate-300'} text-sm transition">
+                <span class="truncate pr-10">${i+1}. ${s.title}</span>
+                <i class="fas ${i === currentIndex && isPlaying ? 'fa-chart-simple fa-beat' : 'fa-play-circle opacity-20'}"></i>
+            </div>
+        `).join('');
+        localStorage.setItem('my_music_app', JSON.stringify(data));
+    }
+
+    function playTrack(i) {
+        initVisualizer();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        currentIndex = i;
+        audio.src = data[currentPlaylist][i].url;
+        document.getElementById('current-title').innerText = data[currentPlaylist][i].title;
+        
+        // Random màu đĩa cực mạnh
+        const colors = [['#22c55e', '#1e3a8a'], ['#a855f7', '#0f172a'], ['#ef4444', '#7c2d12'], ['#06b6d4', '#164e63']];
+        const c = colors[Math.floor(Math.random()*colors.length)];
+        disc.style.background = `conic-gradient(from 180deg, ${c[0]}, #0f172a, ${c[1]})`;
+        
+        audio.play();
+        renderAll();
+    }
+
+    function togglePlay() {
+        if (data[currentPlaylist].length === 0) return;
+        if (!audio.src) playTrack(0);
+        else isPlaying ? audio.pause() : audio.play();
+    }
+
+    // 4. Sự kiện & Nút bấm
+    document.getElementById('file-input').onchange = (e) => {
+        Array.from(e.target.files).forEach(f => data[currentPlaylist].push({title: f.name.replace(/\.[^/.]+$/, ""), url: URL.createObjectURL(f)}));
+        renderAll();
+    };
+
+    function addPlaylist() {
+        const n = prompt("Tên playlist mới:");
+        if (n && !data[n]) { data[n] = []; switchPlaylist(n); }
+    }
+
+    function switchPlaylist(n) { currentPlaylist = n; currentIndex = 0; renderAll(); }
+    
+    function deletePlaylist(n) { if(confirm("Xóa playlist này?")) { delete data[n]; currentPlaylist="Mặc định"; renderAll(); } }
+
+    audio.onplay = () => { isPlaying = true; playBtn.innerHTML = '<i class="fas fa-pause"></i>'; disc.classList.remove('paused'); };
+    audio.onpause = () => { isPlaying = false; playBtn.innerHTML = '<i class="fas fa-play ml-1"></i>'; disc.classList.add('paused'); };
+    
+    document.getElementById('volume').oninput = (e) => { audio.volume = e.target.value; };
+    document.getElementById('progress').oninput = (e) => { audio.currentTime = (e.target.value / 100) * audio.duration; };
+    audio.ontimeupdate = () => { if (audio.duration) document.getElementById('progress').value = (audio.currentTime / audio.duration) * 100; };
+    audio.onended = () => nextTrack();
+
+    function nextTrack() { if(data[currentPlaylist].length > 0) playTrack((currentIndex + 1) % data[currentPlaylist].length); }
+    function prevTrack() { if(data[currentPlaylist].length > 0) playTrack((currentIndex - 1 + data[currentPlaylist].length) % data[currentPlaylist].length); }
+
+    function toggleShuffle() { isShuffle = !isShuffle; document.getElementById('shuffle-btn').classList.toggle('text-green-500', isShuffle); }
+
+    renderAll();
+    disc.style.background = "conic-gradient(#3b82f6, #0f172a, #22c55e)";
+</script>
+</body>
+</html>
